@@ -282,4 +282,59 @@ class TaskController extends Controller
     {
         return Task::calculatePosition($beforePosition, $afterPosition);
     }
+
+    /**
+     * Add a tag to a task.
+     */
+    public function addTag(Task $task, \App\Models\Tag $tag): JsonResponse
+    {
+        $this->authorize('update', $task);
+
+        // Check if tag already attached
+        if ($task->tags()->where('tags.id', $tag->id)->exists()) {
+            return response()->json([
+                'message' => 'Tag already attached to this task.',
+            ], 422);
+        }
+
+        $task->tags()->attach($tag->id);
+
+        // Log activity
+        Activity::create([
+            'task_id' => $task->id,
+            'user_id' => request()->user()->id,
+            'type' => Activity::TYPE_TAG_ADDED,
+            'new_value' => $tag->name,
+            'metadata' => ['tag_id' => $tag->id],
+        ]);
+
+        return response()->json([
+            'message' => 'Tag added successfully.',
+            'task' => new TaskResource($task->load(['assignee', 'tags', 'subtasks'])),
+        ]);
+    }
+
+    /**
+     * Remove a tag from a task.
+     */
+    public function removeTag(Task $task, \App\Models\Tag $tag): JsonResponse
+    {
+        $this->authorize('update', $task);
+
+        $task->tags()->detach($tag->id);
+
+        // Log activity
+        Activity::create([
+            'task_id' => $task->id,
+            'user_id' => request()->user()->id,
+            'type' => Activity::TYPE_TAG_REMOVED,
+            'old_value' => $tag->name,
+            'metadata' => ['tag_id' => $tag->id],
+        ]);
+
+        return response()->json([
+            'message' => 'Tag removed successfully.',
+            'task' => new TaskResource($task->load(['assignee', 'tags', 'subtasks'])),
+        ]);
+    }
 }

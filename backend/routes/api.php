@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\ActivityController;
 use App\Http\Controllers\Api\AttachmentController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\BoardController;
@@ -58,6 +59,9 @@ Route::middleware('auth:sanctum')->group(function () {
     // Search (per workspace)
     Route::get('/workspaces/{workspace}/search', [SearchController::class, 'search']);
 
+    // Activities (per workspace)
+    Route::get('/workspaces/{workspace}/activities', [ActivityController::class, 'index']);
+
     // Tags (per workspace)
     Route::get('/workspaces/{workspace}/tags', [TagController::class, 'index']);
     Route::post('/workspaces/{workspace}/tags', [TagController::class, 'store']);
@@ -97,6 +101,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::delete('/tasks/{task}', [TaskController::class, 'destroy']);
     Route::put('/tasks/{task}/move', [TaskController::class, 'move']);
     Route::post('/tasks/reorder', [TaskController::class, 'batchReorder']);
+    Route::post('/tasks/{task}/tags/{tag}', [TaskController::class, 'addTag']);
+    Route::delete('/tasks/{task}/tags/{tag}', [TaskController::class, 'removeTag']);
 
     // Subtasks (per task)
     Route::get('/tasks/{task}/subtasks', [SubtaskController::class, 'index']);
