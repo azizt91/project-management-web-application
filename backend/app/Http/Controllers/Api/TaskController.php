@@ -1,0 +1,285 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Events\TaskCreated;
+use App\Events\TaskDeleted;
+use App\Events\TaskMoved;
+use App\Events\TaskUpdated;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Task\BatchReorderTasksRequest;
+use App\Http\Requests\Task\MoveTaskRequest;
+use App\Http\Requests\Task\StoreTaskRequest;
+use App\Http\Requests\Task\UpdateTaskRequest;
+use App\Http\Resources\TaskResource;
+use App\Models\Activity;
+use App\Models\Column;
+use App\Models\Task;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Facades\DB;
+
+class TaskController extends Controller
+{
+    /**
+     * Display a listing of tasks for a column.
+     */
+    public function index(Column $column): AnonymousResourceCollection
+    {
+        $this->authorize('manageColumns', $column->board);
+
+        $tasks = $column->tasks()
+            ->with(['assignee', 'tags', 'subtasks'])
+            ->withCount(['comments', 'attachments'])
+            ->orderBy('position')
+            ->get();
+
+        return TaskResource::collection($tasks);
+    }
+
+    /**
+     * Store a newly created task.
+     */
+    public function store(StoreTaskRequest $request, Column $column): JsonResponse
+    {
+        $validated = $request->validated();
+        
+        // Calculate position if not provided
+        if (!isset($validated['position'])) {
+            $validated['position'] = $column->getNextTaskPosition();
+        }
+
+        $task = DB::transaction(function () use ($validated, $column, $request) {
+            $task = $column->tasks()->create([
+                'title' => $validated['title'],
+                'description' => $validated['description'] ?? null,
+                'priority' => $validated['priority'],
+                'position' => $validated['position'],
+                'due_date' => $validated['due_date'] ?? null,
+                'assignee_id' => $validated['assignee_id'] ?? null,
+                'created_by' => $request->user()->id,
+            ]);
+
+            // Attach tags if provided
+            if (!empty($validated['tag_ids'])) {
+                $task->tags()->sync($validated['tag_ids']);
+            }
+
+            // Log activity
+            Activity::logCreated($task, $request->user());
+
+            return $task;
+        });
+
+        $task->load(['assignee', 'tags', 'subtasks', 'creator']);
+
+        // Broadcast event
+        broadcast(new TaskCreated($task))->toOthers();
+
+        return response()->json([
+            'message' => 'Task created successfully.',
+            'task' => new TaskResource($task),
+        ], 201);
+    }
+
+    /**
+     * Display the specified task.
+     */
+    public function show(Task $task): TaskResource
+    {
+        $this->authorize('view', $task);
+
+        $task->load([
+            'assignee',
+            'creator',
+            'tags',
+            'subtasks',
+            'comments.user',
+            'comments.replies.user',
+            'attachments.uploader',
+            'activities.user',
+        ]);
+
+        return new TaskResource($task);
+    }
+
+    /**
+     * Update the specified task.
+     */
+    public function update(UpdateTaskRequest $request, Task $task): JsonResponse
+    {
+        $validated = $request->validated();
+        $user = $request->user();
+
+        DB::transaction(function () use ($validated, $task, $user) {
+            // Track changes for activity log
+            $changes = [];
+            foreach (['title', 'description', 'priority', 'due_date', 'assignee_id'] as $field) {
+                if (array_key_exists($field, $validated) && $task->$field != $validated[$field]) {
+                    $changes[$field] = ['old' => $task->$field, 'new' => $validated[$field]];
+                }
+            }
+
+            // Handle completion
+            if (array_key_exists('completed_at', $validated)) {
+                if ($validated['completed_at'] && !$task->completed_at) {
+                    $task->markAsCompleted();
+                    Activity::logCompleted($task, $user);
+                } elseif (!$validated['completed_at'] && $task->completed_at) {
+                    $task->markAsIncomplete();
+                }
+            }
+
+            $task->update($validated);
+
+            // Sync tags if provided
+            if (array_key_exists('tag_ids', $validated)) {
+                $task->tags()->sync($validated['tag_ids'] ?? []);
+            }
+
+            // Log field changes
+            foreach ($changes as $field => $change) {
+                Activity::logUpdated($task, $user, $field, $change['old'], $change['new']);
+            }
+        });
+
+        $task->load(['assignee', 'tags', 'subtasks']);
+
+        // Broadcast event
+        broadcast(new TaskUpdated($task))->toOthers();
+
+        return response()->json([
+            'message' => 'Task updated successfully.',
+            'task' => new TaskResource($task),
+        ]);
+    }
+
+    /**
+     * Remove the specified task.
+     */
+    public function destroy(Task $task): JsonResponse
+    {
+        $this->authorize('delete', $task);
+
+        $taskId = $task->id;
+        $columnId = $task->column_id;
+        $boardId = $task->column->board_id;
+
+        $task->delete();
+
+        // Broadcast event
+        broadcast(new TaskDeleted($taskId, $columnId, $boardId))->toOthers();
+
+        return response()->json([
+            'message' => 'Task deleted successfully.',
+        ]);
+    }
+
+    /**
+     * Move a task to a different column and/or position.
+     * Uses fractional indexing for efficient reordering.
+     */
+    public function move(MoveTaskRequest $request, Task $task): JsonResponse
+    {
+        $validated = $request->validated();
+        $user = $request->user();
+
+        $fromColumnId = $task->column_id;
+        $toColumnId = $validated['column_id'];
+        $newPosition = $validated['position'];
+
+        DB::transaction(function () use ($task, $toColumnId, $newPosition, $fromColumnId, $user) {
+            // Get the target column for logging
+            $fromColumn = Column::find($fromColumnId);
+            $toColumn = Column::find($toColumnId);
+
+            // Update task
+            $task->update([
+                'column_id' => $toColumnId,
+                'position' => $newPosition,
+            ]);
+
+            // Auto-complete if moved to done column
+            if ($toColumn->is_done_column && !$task->completed_at) {
+                $task->markAsCompleted();
+                Activity::logCompleted($task, $user);
+            }
+            // Un-complete if moved from done column
+            elseif (!$toColumn->is_done_column && $fromColumn->is_done_column && $task->completed_at) {
+                $task->markAsIncomplete();
+            }
+
+            // Log move activity
+            if ($fromColumnId !== $toColumnId) {
+                Activity::logMoved($task, $user, $fromColumn, $toColumn);
+            }
+        });
+
+        // Broadcast event
+        broadcast(new TaskMoved($task, $fromColumnId, $toColumnId))->toOthers();
+
+        return response()->json([
+            'message' => 'Task moved successfully.',
+            'task' => new TaskResource($task->fresh(['assignee', 'tags', 'subtasks'])),
+        ]);
+    }
+
+    /**
+     * Batch reorder multiple tasks.
+     * Used when multiple cards need position updates.
+     */
+    public function batchReorder(BatchReorderTasksRequest $request): JsonResponse
+    {
+        $validated = $request->validated();
+        $user = $request->user();
+
+        DB::transaction(function () use ($validated, $user) {
+            foreach ($validated['tasks'] as $taskData) {
+                $task = Task::find($taskData['id']);
+                
+                // Authorize each task
+                $this->authorize('move', $task);
+
+                $fromColumnId = $task->column_id;
+                $toColumnId = $taskData['column_id'];
+
+                // Get columns for logging
+                $fromColumn = Column::find($fromColumnId);
+                $toColumn = Column::find($toColumnId);
+
+                $task->update([
+                    'column_id' => $taskData['column_id'],
+                    'position' => $taskData['position'],
+                ]);
+
+                // Log if column changed
+                if ($fromColumnId !== $toColumnId) {
+                    Activity::logMoved($task, $user, $fromColumn, $toColumn);
+
+                    // Auto-complete logic
+                    if ($toColumn->is_done_column && !$task->completed_at) {
+                        $task->markAsCompleted();
+                    } elseif (!$toColumn->is_done_column && $task->completed_at) {
+                        $task->markAsIncomplete();
+                    }
+                }
+            }
+        });
+
+        return response()->json([
+            'message' => 'Tasks reordered successfully.',
+        ]);
+    }
+
+    /**
+     * Calculate new position between two tasks using fractional indexing.
+     * 
+     * @param  float|null  $beforePosition  Position of task before insertion point
+     * @param  float|null  $afterPosition   Position of task after insertion point
+     * @return float
+     */
+    public static function calculatePosition(?float $beforePosition, ?float $afterPosition): float
+    {
+        return Task::calculatePosition($beforePosition, $afterPosition);
+    }
+}
