@@ -126,10 +126,18 @@ export default function TaskCard({ task, onClick }) {
                 {/* Assignee Avatar */}
                 {task.assignee && (
                     <div
-                        className="w-6 h-6 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center text-xs font-medium"
+                        className="w-6 h-6 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center text-xs font-medium overflow-hidden"
                         title={task.assignee.name}
                     >
-                        {task.assignee.initials || task.assignee.name?.charAt(0)}
+                        {task.assignee.avatar_path ? (
+                            <img
+                                src={`${import.meta.env.VITE_API_URL?.replace('/api', '') || 'http://localhost:8000'}/storage/${task.assignee.avatar_path}`}
+                                alt={task.assignee.name}
+                                className="w-full h-full object-cover"
+                            />
+                        ) : (
+                            task.assignee.initials || task.assignee.name?.charAt(0)
+                        )}
                     </div>
                 )}
             </div>

@@ -18,6 +18,8 @@ import CreateProjectPage from './pages/CreateProjectPage';
 import EditProjectPage from './pages/EditProjectPage';
 import SettingsPage from './pages/SettingsPage';
 import TeamPage from './pages/TeamPage';
+import CalendarPage from './pages/CalendarPage';
+import ActivityPage from './pages/ActivityPage';
 
 function App() {
   return (
@@ -45,6 +47,8 @@ function App() {
               <Route path="projects/:projectId/edit" element={<EditProjectPage />} />
               <Route path="projects/:projectId/boards/:boardId" element={<ProjectPage />} />
               <Route path="team" element={<TeamPage />} />
+              <Route path="calendar" element={<CalendarPage />} />
+              <Route path="activity" element={<ActivityPage />} />
               <Route path="settings" element={<SettingsPage />} />
             </Route>
 

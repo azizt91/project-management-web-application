@@ -122,3 +122,19 @@ export const deleteComment = async (commentId) => {
     const response = await api.delete(`/comments/${commentId}`);
     return response.data;
 };
+
+/**
+ * Add tag to task
+ */
+export const addTag = async (taskId, tagId) => {
+    const response = await api.post(`/tasks/${taskId}/tags/${tagId}`);
+    return response.data;
+};
+
+/**
+ * Remove tag from task
+ */
+export const removeTag = async (taskId, tagId) => {
+    const response = await api.delete(`/tasks/${taskId}/tags/${tagId}`);
+    return response.data;
+};

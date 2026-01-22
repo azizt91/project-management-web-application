@@ -1,16 +1,35 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { toast } from 'react-toastify';
 import * as tasksApi from '../../api/tasks';
-import { X, Loader2 } from 'lucide-react';
+import * as workspacesApi from '../../api/workspaces';
+import { useWorkspace } from '../../contexts/WorkspaceContext';
+import { X, Loader2, User } from 'lucide-react';
 
 export default function CreateTaskModal({ column, onClose, onCreate }) {
+    const { currentWorkspace } = useWorkspace();
     const [formData, setFormData] = useState({
         title: '',
         description: '',
         priority: 'medium',
         due_date: '',
+        assignee_id: '',
     });
     const [isLoading, setIsLoading] = useState(false);
+    const [members, setMembers] = useState([]);
+
+    // Fetch workspace members
+    useEffect(() => {
+        const fetchMembers = async () => {
+            if (!currentWorkspace?.id) return;
+            try {
+                const response = await workspacesApi.getWorkspaceMembers(currentWorkspace.id);
+                setMembers(response.data || response || []);
+            } catch (error) {
+                console.error('Failed to fetch members:', error);
+            }
+        };
+        fetchMembers();
+    }, [currentWorkspace?.id]);
 
     const handleChange = (e) => {
         const { name, value } = e.target;
@@ -30,6 +49,7 @@ export default function CreateTaskModal({ column, onClose, onCreate }) {
             const response = await tasksApi.createTask(column.id, {
                 ...formData,
                 due_date: formData.due_date || null,
+                assignee_id: formData.assignee_id || null,
             });
             onCreate(response.task);
         } catch (error) {
@@ -127,6 +147,27 @@ export default function CreateTaskModal({ column, onClose, onCreate }) {
                         </div>
                     </div>
 
+                    {/* Assignee */}
+                    <div>
+                        <label htmlFor="assignee_id" className="block text-sm font-medium text-gray-700 mb-1">
+                            Assignee
+                        </label>
+                        <select
+                            id="assignee_id"
+                            name="assignee_id"
+                            value={formData.assignee_id}
+                            onChange={handleChange}
+                            className="input"
+                        >
+                            <option value="">Unassigned</option>
+                            {members.map((member) => (
+                                <option key={member.id} value={member.id}>
+                                    {member.name}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+
                     {/* Actions */}
                     <div className="flex justify-end gap-3 pt-4 border-t border-gray-200">
                         <button
@@ -157,3 +198,4 @@ export default function CreateTaskModal({ column, onClose, onCreate }) {
         </div>
     );
 }
+

@@ -2,7 +2,9 @@ import { useState, useEffect, useRef } from 'react';
 import { toast } from 'react-toastify';
 import * as tasksApi from '../../api/tasks';
 import * as attachmentsApi from '../../api/attachments';
+import * as workspacesApi from '../../api/workspaces';
 import { useAuth } from '../../contexts/AuthContext';
+import { useWorkspace } from '../../contexts/WorkspaceContext';
 import {
     X,
     Loader2,
@@ -18,10 +20,12 @@ import {
     File,
     Image,
     Download,
+    Plus,
 } from 'lucide-react';
 
 export default function TaskModal({ task, onClose, onUpdate, onDelete }) {
     const { user } = useAuth();
+    const { currentWorkspace } = useWorkspace();
     const [taskData, setTaskData] = useState(null);
     const [isLoading, setIsLoading] = useState(true);
     const [isSaving, setIsSaving] = useState(false);
@@ -34,6 +38,8 @@ export default function TaskModal({ task, onClose, onUpdate, onDelete }) {
     const [isPostingComment, setIsPostingComment] = useState(false);
     const [isUploading, setIsUploading] = useState(false);
     const fileInputRef = useRef(null);
+    const [availableTags, setAvailableTags] = useState([]);
+    const [showTagDropdown, setShowTagDropdown] = useState(false);
 
     // Fetch full task details
     useEffect(() => {
@@ -55,6 +61,105 @@ export default function TaskModal({ task, onClose, onUpdate, onDelete }) {
         };
         fetchTask();
     }, [task.id]);
+
+    // Fetch available tags for workspace
+    useEffect(() => {
+        const fetchTags = async () => {
+            if (!currentWorkspace?.id) return;
+            try {
+                const response = await workspacesApi.getTags(currentWorkspace.id);
+                setAvailableTags(response.data || response || []);
+            } catch (error) {
+                console.error('Failed to fetch tags:', error);
+            }
+        };
+        fetchTags();
+    }, [currentWorkspace?.id]);
+
+    // Add tag to task
+    const handleAddTag = async (tagId) => {
+        try {
+            const response = await tasksApi.addTag(task.id, tagId);
+            const newTask = response.task?.data || response.task;
+            // Preserve comments and attachments from current state
+            setTaskData(prev => ({
+                ...newTask,
+                comments: prev.comments,
+                attachments: prev.attachments,
+            }));
+            setShowTagDropdown(false);
+            toast.success('Tag added');
+        } catch (error) {
+            toast.error(error.response?.data?.message || 'Failed to add tag');
+        }
+    };
+
+    // Remove tag from task
+    const handleRemoveTag = async (tagId) => {
+        try {
+            const response = await tasksApi.removeTag(task.id, tagId);
+            const newTask = response.task?.data || response.task;
+            // Preserve comments and attachments from current state
+            setTaskData(prev => ({
+                ...newTask,
+                comments: prev.comments,
+                attachments: prev.attachments,
+            }));
+            toast.success('Tag removed');
+        } catch (error) {
+            toast.error('Failed to remove tag');
+        }
+    };
+
+    // Create new tag
+    const [newTagName, setNewTagName] = useState('');
+    const [isCreatingTag, setIsCreatingTag] = useState(false);
+
+    const handleCreateTag = async (e) => {
+        e.preventDefault();
+        if (!newTagName.trim()) return;
+
+        setIsCreatingTag(true);
+        try {
+            // Generate random color
+            const colors = ['#EF4444', '#F59E0B', '#10B981', '#3B82F6', '#8B5CF6', '#EC4899', '#06B6D4', '#84CC16'];
+            const color = colors[Math.floor(Math.random() * colors.length)];
+
+            const response = await workspacesApi.createTag(currentWorkspace.id, {
+                name: newTagName.trim(),
+                color: color,
+            });
+            // TagResource returns { tag: { data: {...} } } or { tag: {...} }
+            const newTag = response.tag?.data || response.tag || response.data || response;
+            console.log('New tag created:', newTag);
+            setAvailableTags(prev => [...prev, newTag]);
+            // Add tag to task immediately
+            if (newTag?.id) {
+                await handleAddTag(newTag.id);
+            }
+            setNewTagName('');
+            toast.success('Tag created and added');
+        } catch (error) {
+            console.error('Error creating tag:', error);
+            toast.error(error.response?.data?.message || 'Failed to create tag');
+        } finally {
+            setIsCreatingTag(false);
+        }
+    };
+
+    // Delete subtask
+    const handleDeleteSubtask = async (subtaskId) => {
+        try {
+            await tasksApi.deleteSubtask(subtaskId);
+            setTaskData((prev) => ({
+                ...prev,
+                subtasks: prev.subtasks.filter((s) => s.id !== subtaskId),
+            }));
+            toast.success('Subtask deleted');
+        } catch (error) {
+            toast.error('Failed to delete subtask');
+        }
+    };
 
     // Save title
     const handleSaveTitle = async () => {
@@ -230,20 +335,27 @@ export default function TaskModal({ task, onClose, onUpdate, onDelete }) {
                             {/* Subtask List */}
                             <div className="space-y-2 mb-3">
                                 {taskData.subtasks?.map((subtask) => (
-                                    <label
+                                    <div
                                         key={subtask.id}
-                                        className="flex items-center gap-3 p-2 rounded-lg hover:bg-gray-50 cursor-pointer"
+                                        className="flex items-center gap-3 p-2 rounded-lg hover:bg-gray-50 group"
                                     >
                                         <input
                                             type="checkbox"
                                             checked={subtask.is_completed}
                                             onChange={() => handleToggleSubtask(subtask.id)}
-                                            className="w-4 h-4 text-indigo-600 rounded border-gray-300"
+                                            className="w-4 h-4 text-indigo-600 rounded border-gray-300 cursor-pointer"
                                         />
-                                        <span className={subtask.is_completed ? 'line-through text-gray-400' : ''}>
+                                        <span className={`flex-1 ${subtask.is_completed ? 'line-through text-gray-400' : ''}`}>
                                             {subtask.title}
                                         </span>
-                                    </label>
+                                        <button
+                                            onClick={() => handleDeleteSubtask(subtask.id)}
+                                            className="opacity-0 group-hover:opacity-100 text-gray-400 hover:text-red-500 transition-opacity p-1"
+                                            title="Delete subtask"
+                                        >
+                                            <Trash2 size={14} />
+                                        </button>
+                                    </div>
                                 ))}
                             </div>
 
@@ -412,25 +524,87 @@ export default function TaskModal({ task, onClose, onUpdate, onDelete }) {
                         </div>
 
                         {/* Tags */}
-                        {taskData.tags?.length > 0 && (
-                            <div>
-                                <label className="flex items-center gap-1 text-xs font-medium text-gray-500 uppercase mb-1">
+                        <div>
+                            <label className="flex items-center justify-between text-xs font-medium text-gray-500 uppercase mb-2">
+                                <span className="flex items-center gap-1">
                                     <Tag size={12} />
                                     Tags
-                                </label>
-                                <div className="flex flex-wrap gap-1">
-                                    {taskData.tags.map((tag) => (
-                                        <span
-                                            key={tag.id}
-                                            className="px-2 py-0.5 text-xs rounded-full text-white"
-                                            style={{ backgroundColor: tag.color }}
-                                        >
-                                            {tag.name}
-                                        </span>
-                                    ))}
+                                </span>
+                                <div className="relative">
+                                    <button
+                                        onClick={() => setShowTagDropdown(!showTagDropdown)}
+                                        className="text-indigo-600 hover:text-indigo-700 p-0.5"
+                                        title="Add tag"
+                                    >
+                                        <Plus size={14} />
+                                    </button>
+                                    {showTagDropdown && (
+                                        <div className="absolute right-0 top-6 z-10 bg-white border border-gray-200 rounded-lg shadow-lg py-1 min-w-[180px]">
+                                            {/* Existing tags */}
+                                            {availableTags
+                                                .filter(t => !taskData.tags?.find(tt => tt.id === t.id))
+                                                .map((tag) => (
+                                                    <button
+                                                        key={tag.id}
+                                                        onClick={() => handleAddTag(tag.id)}
+                                                        className="w-full text-left px-3 py-1.5 hover:bg-gray-50 flex items-center gap-2"
+                                                    >
+                                                        <span
+                                                            className="w-3 h-3 rounded-full"
+                                                            style={{ backgroundColor: tag.color }}
+                                                        />
+                                                        <span className="text-sm">{tag.name}</span>
+                                                    </button>
+                                                ))
+                                            }
+                                            {availableTags.filter(t => !taskData.tags?.find(tt => tt.id === t.id)).length > 0 && (
+                                                <hr className="my-1 border-gray-200" />
+                                            )}
+                                            {/* Create new tag */}
+                                            <form onSubmit={handleCreateTag} className="px-2 py-1">
+                                                <div className="flex gap-1">
+                                                    <input
+                                                        type="text"
+                                                        value={newTagName}
+                                                        onChange={(e) => setNewTagName(e.target.value)}
+                                                        placeholder="New tag..."
+                                                        className="flex-1 text-sm px-2 py-1 border border-gray-200 rounded focus:outline-none focus:border-indigo-300"
+                                                    />
+                                                    <button
+                                                        type="submit"
+                                                        disabled={isCreatingTag || !newTagName.trim()}
+                                                        className="px-2 py-1 bg-indigo-600 text-white rounded text-xs hover:bg-indigo-700 disabled:opacity-50"
+                                                    >
+                                                        {isCreatingTag ? '...' : '+'}
+                                                    </button>
+                                                </div>
+                                            </form>
+                                        </div>
+                                    )}
                                 </div>
+                            </label>
+                            <div className="flex flex-wrap gap-1">
+                                {taskData.tags?.length === 0 && (
+                                    <p className="text-xs text-gray-400">No tags</p>
+                                )}
+                                {taskData.tags?.map((tag) => (
+                                    <span
+                                        key={tag.id}
+                                        className="inline-flex items-center gap-1 px-2 py-0.5 text-xs rounded-full text-white group"
+                                        style={{ backgroundColor: tag.color }}
+                                    >
+                                        {tag.name}
+                                        <button
+                                            onClick={() => handleRemoveTag(tag.id)}
+                                            className="hover:bg-white/20 rounded-full p-0.5"
+                                            title="Remove tag"
+                                        >
+                                            <X size={10} />
+                                        </button>
+                                    </span>
+                                ))}
                             </div>
-                        )}
+                        </div>
 
                         {/* Attachments */}
                         <div>

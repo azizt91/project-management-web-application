@@ -12,6 +12,8 @@ import {
     LogOut,
     Briefcase,
     X,
+    Calendar,
+    Activity,
 } from 'lucide-react';
 
 export default function Sidebar({ onClose }) {
@@ -151,6 +153,24 @@ export default function Sidebar({ onClose }) {
                     >
                         <Users size={20} />
                         <span>Team</span>
+                    </Link>
+                    <Link
+                        to="/calendar"
+                        onClick={handleNavClick}
+                        className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-colors ${isActive('/calendar') ? 'bg-indigo-600 text-white' : 'text-gray-400 hover:bg-gray-800 hover:text-white'
+                            }`}
+                    >
+                        <Calendar size={20} />
+                        <span>Calendar</span>
+                    </Link>
+                    <Link
+                        to="/activity"
+                        onClick={handleNavClick}
+                        className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-colors ${isActive('/activity') ? 'bg-indigo-600 text-white' : 'text-gray-400 hover:bg-gray-800 hover:text-white'
+                            }`}
+                    >
+                        <Activity size={20} />
+                        <span>Activity</span>
                     </Link>
                     <Link
                         to="/settings"

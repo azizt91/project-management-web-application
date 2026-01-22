@@ -111,3 +111,29 @@ export const getTags = async (workspaceUuid) => {
     const response = await api.get(`/workspaces/${workspaceUuid}/tags`);
     return response.data;
 };
+
+/**
+ * Create a new tag for a workspace
+ */
+export const createTag = async (workspaceUuid, data) => {
+    const response = await api.post(`/workspaces/${workspaceUuid}/tags`, data);
+    return response.data;
+};
+
+/**
+ * Delete a tag from workspace
+ */
+export const deleteTag = async (tagId) => {
+    const response = await api.delete(`/tags/${tagId}`);
+    return response.data;
+};
+
+/**
+ * Get activities for a workspace
+ */
+export const getActivities = async (workspaceUuid, limit = 50) => {
+    const response = await api.get(`/workspaces/${workspaceUuid}/activities`, {
+        params: { limit },
+    });
+    return response.data;
+};
