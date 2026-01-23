@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import KanbanBoard from '../components/kanban/KanbanBoard';
+import ListView from '../components/kanban/ListView';
 import TaskModal from '../components/modals/TaskModal';
 import CreateTaskModal from '../components/modals/CreateTaskModal';
 import AddColumnModal from '../components/modals/AddColumnModal';
@@ -15,7 +16,7 @@ import * as boardsApi from '../api/boards';
 import * as tasksApi from '../api/tasks';
 import * as exportApi from '../api/exports';
 import { useBoardChannel } from '../hooks/useWebSocket';
-import { ArrowLeft, Settings, Users, Download, FileSpreadsheet, FileText, ChevronDown, Radio, Pencil } from 'lucide-react';
+import { ArrowLeft, Settings, Users, Download, FileSpreadsheet, FileText, ChevronDown, Radio, Pencil, LayoutGrid, List, Calendar } from 'lucide-react';
 
 // Skeleton loader
 function BoardSkeleton() {
@@ -57,6 +58,7 @@ export default function ProjectPage() {
     const [filters, setFilters] = useState({ priority: '', assignee: '', dueDate: '' });
     const [members, setMembers] = useState([]);
     const { currentWorkspace } = useWorkspace();
+    const [viewMode, setViewMode] = useState('kanban'); // kanban, list
 
     // WebSocket real-time sync
     useBoardChannel(board?.id, {
@@ -316,6 +318,23 @@ export default function ProjectPage() {
                         members={members}
                         onFilterChange={setFilters}
                     />
+                    {/* View Switcher */}
+                    <div className="flex items-center bg-gray-100 rounded-lg p-1">
+                        <button
+                            onClick={() => setViewMode('kanban')}
+                            className={`p-2 rounded ${viewMode === 'kanban' ? 'bg-white shadow text-indigo-600' : 'text-gray-500 hover:text-gray-700'}`}
+                            title="Kanban View"
+                        >
+                            <LayoutGrid size={18} />
+                        </button>
+                        <button
+                            onClick={() => setViewMode('list')}
+                            className={`p-2 rounded ${viewMode === 'list' ? 'bg-white shadow text-indigo-600' : 'text-gray-500 hover:text-gray-700'}`}
+                            title="List View"
+                        >
+                            <List size={18} />
+                        </button>
+                    </div>
                     {/* Edit Project */}
                     <Link
                         to={`/projects/${projectId}/edit`}
@@ -370,19 +389,27 @@ export default function ProjectPage() {
                 </div>
             </div>
 
-            {/* Kanban Board */}
+            {/* Board View */}
             <div className="flex-1 overflow-hidden">
-                <KanbanBoard
-                    columns={filteredColumns}
-                    onTaskMove={handleTaskMove}
-                    onAddTask={handleAddTask}
-                    onTaskClick={handleTaskClick}
-                    onAddColumn={() => setIsAddColumnModalOpen(true)}
-                    onEditColumn={(col) => {
-                        setEditingColumn(col);
-                        setIsEditColumnModalOpen(true);
-                    }}
-                />
+                {viewMode === 'kanban' ? (
+                    <KanbanBoard
+                        columns={filteredColumns}
+                        onTaskMove={handleTaskMove}
+                        onAddTask={handleAddTask}
+                        onTaskClick={handleTaskClick}
+                        onAddColumn={() => setIsAddColumnModalOpen(true)}
+                        onEditColumn={(col) => {
+                            setEditingColumn(col);
+                            setIsEditColumnModalOpen(true);
+                        }}
+                    />
+                ) : (
+                    <ListView
+                        columns={filteredColumns}
+                        onTaskClick={handleTaskClick}
+                        onAddTask={handleAddTask}
+                    />
+                )}
             </div>
 
             {/* Task Detail Modal */}

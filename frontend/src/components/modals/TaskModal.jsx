@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { toast } from 'react-toastify';
 import * as tasksApi from '../../api/tasks';
 import * as attachmentsApi from '../../api/attachments';
+import * as timeEntriesApi from '../../api/timeEntries';
 import * as workspacesApi from '../../api/workspaces';
 import { useAuth } from '../../contexts/AuthContext';
 import { useWorkspace } from '../../contexts/WorkspaceContext';
@@ -21,6 +22,10 @@ import {
     Image,
     Download,
     Plus,
+    Copy,
+    Clock,
+    Play,
+    Square,
 } from 'lucide-react';
 
 export default function TaskModal({ task, onClose, onUpdate, onDelete }) {
@@ -40,6 +45,13 @@ export default function TaskModal({ task, onClose, onUpdate, onDelete }) {
     const fileInputRef = useRef(null);
     const [availableTags, setAvailableTags] = useState([]);
     const [showTagDropdown, setShowTagDropdown] = useState(false);
+
+    // Time tracking state
+    const [timeEntries, setTimeEntries] = useState([]);
+    const [totalTime, setTotalTime] = useState(0);
+    const [isTimerRunning, setIsTimerRunning] = useState(false);
+    const [timerStartedAt, setTimerStartedAt] = useState(null);
+    const [elapsedSeconds, setElapsedSeconds] = useState(0);
 
     // Fetch full task details
     useEffect(() => {
@@ -75,6 +87,47 @@ export default function TaskModal({ task, onClose, onUpdate, onDelete }) {
         };
         fetchTags();
     }, [currentWorkspace?.id]);
+
+    // Fetch time entries
+    useEffect(() => {
+        const fetchTimeEntries = async () => {
+            try {
+                const response = await timeEntriesApi.getTimeEntries(task.id);
+                setTimeEntries(response.entries || []);
+                setTotalTime(response.total_duration || 0);
+
+                // Check if there's a running timer
+                const runningEntry = (response.entries || []).find(e => e.is_running);
+                if (runningEntry) {
+                    setIsTimerRunning(true);
+                    setTimerStartedAt(new Date(runningEntry.started_at).getTime());
+                }
+            } catch (error) {
+                console.error('Failed to fetch time entries:', error);
+            }
+        };
+        fetchTimeEntries();
+    }, [task.id]);
+
+    // Timer tick interval
+    useEffect(() => {
+        let interval;
+        if (isTimerRunning && timerStartedAt) {
+            interval = setInterval(() => {
+                setElapsedSeconds(Math.floor((Date.now() - timerStartedAt) / 1000));
+            }, 1000);
+        }
+        return () => clearInterval(interval);
+    }, [isTimerRunning, timerStartedAt]);
+
+    // Format seconds to HH:MM:SS
+    const formatTime = (seconds) => {
+        const totalSecs = Math.max(0, Math.floor(seconds || 0));
+        const hrs = Math.floor(totalSecs / 3600);
+        const mins = Math.floor((totalSecs % 3600) / 60);
+        const secs = totalSecs % 60;
+        return `${hrs.toString().padStart(2, '0')}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+    };
 
     // Add tag to task
     const handleAddTag = async (tagId) => {
@@ -144,6 +197,25 @@ export default function TaskModal({ task, onClose, onUpdate, onDelete }) {
             toast.error(error.response?.data?.message || 'Failed to create tag');
         } finally {
             setIsCreatingTag(false);
+        }
+    };
+
+    // Delete tag from workspace entirely
+    const handleDeleteTagFromWorkspace = async (tagId) => {
+        if (!confirm('Delete this tag from workspace? It will be removed from all tasks.')) return;
+
+        try {
+            await workspacesApi.deleteTag(tagId);
+            // Remove from available tags
+            setAvailableTags(prev => prev.filter(t => t.id !== tagId));
+            // Remove from current task if attached
+            setTaskData(prev => ({
+                ...prev,
+                tags: prev.tags?.filter(t => t.id !== tagId) || [],
+            }));
+            toast.success('Tag deleted from workspace');
+        } catch (error) {
+            toast.error('Failed to delete tag');
         }
     };
 
@@ -247,6 +319,24 @@ export default function TaskModal({ task, onClose, onUpdate, onDelete }) {
         }
     };
 
+    // Duplicate task
+    const [isDuplicating, setIsDuplicating] = useState(false);
+
+    const handleDuplicate = async (targetColumnId = null) => {
+        setIsDuplicating(true);
+        try {
+            const response = await tasksApi.duplicateTask(task.id, targetColumnId);
+            toast.success('Task duplicated successfully');
+            onClose();
+            // Trigger board refresh by calling onUpdate with null 
+            onUpdate?.(null);
+        } catch (error) {
+            toast.error('Failed to duplicate task');
+        } finally {
+            setIsDuplicating(false);
+        }
+    };
+
     if (isLoading) {
         return (
             <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
@@ -292,12 +382,33 @@ export default function TaskModal({ task, onClose, onUpdate, onDelete }) {
                             Created by {taskData.creator?.name || 'Unknown'}
                         </p>
                     </div>
-                    <button
-                        onClick={onClose}
-                        className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg"
-                    >
-                        <X size={20} />
-                    </button>
+                    <div className="flex items-center gap-1">
+                        {/* Duplicate Button */}
+                        <button
+                            onClick={() => handleDuplicate()}
+                            disabled={isDuplicating}
+                            className="p-2 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg"
+                            title="Duplicate task"
+                        >
+                            {isDuplicating ? <Loader2 size={18} className="animate-spin" /> : <Copy size={18} />}
+                        </button>
+                        {/* Delete Button */}
+                        <button
+                            onClick={handleDelete}
+                            disabled={isDeleting}
+                            className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg"
+                            title="Delete task"
+                        >
+                            {isDeleting ? <Loader2 size={18} className="animate-spin" /> : <Trash2 size={18} />}
+                        </button>
+                        {/* Close Button */}
+                        <button
+                            onClick={onClose}
+                            className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg"
+                        >
+                            <X size={20} />
+                        </button>
+                    </div>
                 </div>
 
                 {/* Content */}
@@ -539,22 +650,36 @@ export default function TaskModal({ task, onClose, onUpdate, onDelete }) {
                                         <Plus size={14} />
                                     </button>
                                     {showTagDropdown && (
-                                        <div className="absolute right-0 top-6 z-10 bg-white border border-gray-200 rounded-lg shadow-lg py-1 min-w-[180px]">
+                                        <div className="absolute right-0 top-6 z-10 bg-white border border-gray-200 rounded-lg shadow-lg py-1 min-w-[200px]">
                                             {/* Existing tags */}
                                             {availableTags
                                                 .filter(t => !taskData.tags?.find(tt => tt.id === t.id))
                                                 .map((tag) => (
-                                                    <button
+                                                    <div
                                                         key={tag.id}
-                                                        onClick={() => handleAddTag(tag.id)}
-                                                        className="w-full text-left px-3 py-1.5 hover:bg-gray-50 flex items-center gap-2"
+                                                        className="flex items-center justify-between px-3 py-1.5 hover:bg-gray-50 group"
                                                     >
-                                                        <span
-                                                            className="w-3 h-3 rounded-full"
-                                                            style={{ backgroundColor: tag.color }}
-                                                        />
-                                                        <span className="text-sm">{tag.name}</span>
-                                                    </button>
+                                                        <button
+                                                            onClick={() => handleAddTag(tag.id)}
+                                                            className="flex items-center gap-2 flex-1"
+                                                        >
+                                                            <span
+                                                                className="w-3 h-3 rounded-full"
+                                                                style={{ backgroundColor: tag.color }}
+                                                            />
+                                                            <span className="text-sm">{tag.name}</span>
+                                                        </button>
+                                                        <button
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                handleDeleteTagFromWorkspace(tag.id);
+                                                            }}
+                                                            className="opacity-0 group-hover:opacity-100 text-gray-400 hover:text-red-500 p-0.5"
+                                                            title="Delete tag from workspace"
+                                                        >
+                                                            <Trash2 size={12} />
+                                                        </button>
+                                                    </div>
                                                 ))
                                             }
                                             {availableTags.filter(t => !taskData.tags?.find(tt => tt.id === t.id)).length > 0 && (
@@ -705,6 +830,60 @@ export default function TaskModal({ task, onClose, onUpdate, onDelete }) {
                                 {(!taskData.attachments || taskData.attachments.length === 0) && (
                                     <p className="text-xs text-gray-400 text-center py-2">No files</p>
                                 )}
+                            </div>
+                        </div>
+
+                        {/* Time Tracking */}
+                        <div>
+                            <label className="flex items-center gap-1 text-xs font-medium text-gray-500 uppercase mb-2">
+                                <Clock size={12} />
+                                Time Tracking
+                            </label>
+                            <div className="bg-gray-50 rounded-lg p-3">
+                                {/* Timer Display */}
+                                <div className="text-center mb-3">
+                                    <span className="text-2xl font-mono font-bold text-gray-800">
+                                        {formatTime(totalTime + elapsedSeconds)}
+                                    </span>
+                                </div>
+                                {/* Timer Button */}
+                                <button
+                                    onClick={async () => {
+                                        if (isTimerRunning) {
+                                            // Stop timer
+                                            try {
+                                                await timeEntriesApi.stopTimer(task.id);
+                                                setIsTimerRunning(false);
+                                                setTotalTime(prev => prev + elapsedSeconds);
+                                                setElapsedSeconds(0);
+                                                setTimerStartedAt(null);
+                                                toast.success('Timer stopped');
+                                            } catch (error) {
+                                                toast.error('Failed to stop timer');
+                                            }
+                                        } else {
+                                            // Start timer
+                                            try {
+                                                await timeEntriesApi.startTimer(task.id);
+                                                setIsTimerRunning(true);
+                                                setTimerStartedAt(Date.now());
+                                                toast.success('Timer started');
+                                            } catch (error) {
+                                                toast.error('Failed to start timer');
+                                            }
+                                        }
+                                    }}
+                                    className={`w-full flex items-center justify-center gap-2 py-2 rounded-lg font-medium transition-colors ${isTimerRunning
+                                        ? 'bg-red-100 text-red-700 hover:bg-red-200'
+                                        : 'bg-green-100 text-green-700 hover:bg-green-200'
+                                        }`}
+                                >
+                                    {isTimerRunning ? (
+                                        <><Square size={16} /> Stop Timer</>
+                                    ) : (
+                                        <><Play size={16} /> Start Timer</>
+                                    )}
+                                </button>
                             </div>
                         </div>
 

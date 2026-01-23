@@ -97,6 +97,14 @@ class Task extends Model
     }
 
     /**
+     * Time entries for this task.
+     */
+    public function timeEntries(): HasMany
+    {
+        return $this->hasMany(TimeEntry::class);
+    }
+
+    /**
      * Get subtask progress as a percentage.
      */
     public function getSubtaskProgressAttribute(): array

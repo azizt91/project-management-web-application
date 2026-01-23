@@ -138,3 +138,13 @@ export const removeTag = async (taskId, tagId) => {
     const response = await api.delete(`/tasks/${taskId}/tags/${tagId}`);
     return response.data;
 };
+
+/**
+ * Duplicate task to same or different column
+ */
+export const duplicateTask = async (taskId, columnId = null) => {
+    const response = await api.post(`/tasks/${taskId}/duplicate`, {
+        column_id: columnId,
+    });
+    return response.data;
+};

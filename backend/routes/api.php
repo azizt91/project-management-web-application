@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\ColumnController;
 use App\Http\Controllers\Api\CommentController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\ExportController;
+use App\Http\Controllers\Api\TimeEntryController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\ProjectController;
 use App\Http\Controllers\Api\SearchController;
@@ -103,6 +104,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/tasks/reorder', [TaskController::class, 'batchReorder']);
     Route::post('/tasks/{task}/tags/{tag}', [TaskController::class, 'addTag']);
     Route::delete('/tasks/{task}/tags/{tag}', [TaskController::class, 'removeTag']);
+    Route::post('/tasks/{task}/duplicate', [TaskController::class, 'duplicate']);
 
     // Subtasks (per task)
     Route::get('/tasks/{task}/subtasks', [SubtaskController::class, 'index']);
@@ -123,6 +125,14 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/tasks/{task}/attachments', [AttachmentController::class, 'store']);
     Route::get('/attachments/{attachment}/download', [AttachmentController::class, 'download']);
     Route::delete('/attachments/{attachment}', [AttachmentController::class, 'destroy']);
+
+    // Time Entries (per task)
+    Route::get('/tasks/{task}/time-entries', [TimeEntryController::class, 'index']);
+    Route::post('/tasks/{task}/time-entries/start', [TimeEntryController::class, 'start']);
+    Route::post('/tasks/{task}/time-entries/stop', [TimeEntryController::class, 'stop']);
+    Route::post('/tasks/{task}/time-entries/log', [TimeEntryController::class, 'log']);
+    Route::delete('/time-entries/{timeEntry}', [TimeEntryController::class, 'destroy']);
+    Route::get('/time-entries/current', [TimeEntryController::class, 'current']);
 
     // Export routes
     Route::prefix('export')->group(function () {
