@@ -55,7 +55,7 @@ class CommentController extends Controller
         ]);
 
         // Broadcast event
-        broadcast(new CommentAdded($comment))->toOthers();
+        // broadcast(new CommentAdded($comment))->toOthers();
 
         return response()->json([
             'message' => 'Comment added successfully.',

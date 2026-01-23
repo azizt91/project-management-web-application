@@ -49,7 +49,7 @@ export default function Sidebar({ onClose }) {
             <div className="p-4 border-b border-gray-800">
                 <button
                     onClick={() => setShowWorkspaces(!showWorkspaces)}
-                    className="w-full flex items-center gap-3 p-2 rounded-lg hover:bg-gray-800 transition-colors"
+                    className="w-full flex items-center gap-3 p-2 pr-12 lg:pr-2 rounded-lg hover:bg-gray-800 transition-colors"
                 >
                     <div className="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center text-sm font-bold">
                         {currentWorkspace?.name?.charAt(0) || 'W'}

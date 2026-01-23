@@ -438,9 +438,9 @@ export default function TaskModal({ task, onClose, onUpdate, onDelete }) {
                 </div>
 
                 {/* Content */}
-                <div className="p-4 grid grid-cols-3 gap-6">
+                <div className="p-4 flex flex-col lg:grid lg:grid-cols-3 gap-6">
                     {/* Main Content */}
-                    <div className="col-span-2 space-y-6">
+                    <div className="lg:col-span-2 space-y-6">
                         {/* Description */}
                         <div>
                             <label className="block text-sm font-medium text-gray-700 mb-2">

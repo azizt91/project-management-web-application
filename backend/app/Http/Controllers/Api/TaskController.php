@@ -74,7 +74,7 @@ class TaskController extends Controller
         $task->load(['assignee', 'tags', 'subtasks', 'creator']);
 
         // Broadcast event
-        broadcast(new TaskCreated($task))->toOthers();
+        // broadcast(new TaskCreated($task))->toOthers();
 
         return response()->json([
             'message' => 'Task created successfully.',
@@ -146,7 +146,7 @@ class TaskController extends Controller
         $task->load(['assignee', 'tags', 'subtasks']);
 
         // Broadcast event
-        broadcast(new TaskUpdated($task))->toOthers();
+        // broadcast(new TaskUpdated($task))->toOthers();
 
         return response()->json([
             'message' => 'Task updated successfully.',
@@ -168,7 +168,7 @@ class TaskController extends Controller
         $task->delete();
 
         // Broadcast event
-        broadcast(new TaskDeleted($taskId, $columnId, $boardId))->toOthers();
+        // broadcast(new TaskDeleted($taskId, $columnId, $boardId))->toOthers();
 
         return response()->json([
             'message' => 'Task deleted successfully.',
@@ -216,7 +216,7 @@ class TaskController extends Controller
         });
 
         // Broadcast event
-        broadcast(new TaskMoved($task, $fromColumnId, $toColumnId))->toOthers();
+        // broadcast(new TaskMoved($task, $fromColumnId, $toColumnId))->toOthers();
 
         return response()->json([
             'message' => 'Task moved successfully.',
@@ -445,7 +445,7 @@ class TaskController extends Controller
         $newTask->load(['assignee', 'tags', 'subtasks', 'creator']);
 
         // FIX 4: Tambahkan Broadcast agar UI tersinkronisasi otomatis
-        broadcast(new \App\Events\TaskCreated($newTask))->toOthers();
+        // broadcast(new \App\Events\TaskCreated($newTask))->toOthers();
 
         return response()->json([
             'message' => 'Task duplicated successfully.',

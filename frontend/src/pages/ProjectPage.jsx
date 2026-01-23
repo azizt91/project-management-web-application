@@ -3,6 +3,7 @@ import { useParams, useNavigate, Link } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import KanbanBoard from '../components/kanban/KanbanBoard';
 import ListView from '../components/kanban/ListView';
+import CalendarView from '../components/kanban/CalendarView';
 import TaskModal from '../components/modals/TaskModal';
 import CreateTaskModal from '../components/modals/CreateTaskModal';
 import AddColumnModal from '../components/modals/AddColumnModal';
@@ -15,8 +16,7 @@ import * as workspacesApi from '../api/workspaces';
 import * as boardsApi from '../api/boards';
 import * as tasksApi from '../api/tasks';
 import * as exportApi from '../api/exports';
-import { useBoardChannel } from '../hooks/useWebSocket';
-import { ArrowLeft, Settings, Users, Download, FileSpreadsheet, FileText, ChevronDown, Radio, Pencil, LayoutGrid, List, Calendar } from 'lucide-react';
+import { ArrowLeft, Settings, Users, Download, FileSpreadsheet, FileText, ChevronDown, Pencil, LayoutGrid, List, Calendar as CalendarIcon } from 'lucide-react';
 
 // Skeleton loader
 function BoardSkeleton() {
@@ -59,64 +59,6 @@ export default function ProjectPage() {
     const [members, setMembers] = useState([]);
     const { currentWorkspace } = useWorkspace();
     const [viewMode, setViewMode] = useState('kanban'); // kanban, list
-
-    // WebSocket real-time sync
-    useBoardChannel(board?.id, {
-        // onTaskCreated: (task) => {
-        //     console.log('[WebSocket] Task created:', task);
-        //     setColumns((prev) =>
-        //         prev.map((col) =>
-        //             col.id === task.column_id
-        //                 ? { ...col, tasks: [...(col.tasks || []), task] }
-        //                 : col
-        //         )
-        //     );
-        //     toast.info(`New task: ${task.title}`, { autoClose: 2000 });
-        // },
-        // frontend/src/pages/ProjectPage.jsx - di dalam useBoardChannel
-
-        onTaskCreated: (payload) => {
-            console.log('[WebSocket] Task created payload:', payload);
-            
-            // Ambil object task dari payload (karena backend membungkusnya dalam 'task')
-            const task = payload.task?.data || payload.task; 
-            const columnId = payload.column_id || task.column_id;
-
-            if (!task) return;
-
-            setColumns((prev) =>
-                prev.map((col) =>
-                    col.id === columnId
-                        ? { ...col, tasks: [...(col.tasks || []), task] }
-                        : col
-                )
-            );
-            toast.info(`New task: ${task.title}`, { autoClose: 2000 });
-        },
-        onTaskUpdated: (task) => {
-            console.log('[WebSocket] Task updated:', task);
-            setColumns((prev) =>
-                prev.map((col) => ({
-                    ...col,
-                    tasks: col.tasks?.map((t) => (t.id === task.id ? { ...t, ...task } : t)),
-                }))
-            );
-        },
-        onTaskDeleted: (taskId, columnId) => {
-            console.log('[WebSocket] Task deleted:', taskId);
-            setColumns((prev) =>
-                prev.map((col) => ({
-                    ...col,
-                    tasks: col.tasks?.filter((t) => t.id !== taskId),
-                }))
-            );
-        },
-        onTaskMoved: (taskData) => {
-            console.log('[WebSocket] Task moved:', taskData);
-            // Refresh board to get updated positions
-            fetchBoard();
-        },
-    });
 
     // Export handlers
     const handleExportExcel = async () => {
@@ -332,8 +274,8 @@ export default function ProjectPage() {
     return (
         <div className="h-[calc(100vh-8rem)] flex flex-col">
             {/* Header */}
-            <div className="flex items-center justify-between mb-4">
-                <div className="flex items-center gap-4">
+            <div className="flex flex-col gap-4 mb-4 lg:flex-row lg:items-center lg:justify-between">
+                <div className="flex items-center gap-4 flex-shrink-0">
                     <button
                         onClick={() => navigate('/')}
                         className="p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg"
@@ -347,15 +289,17 @@ export default function ProjectPage() {
                         </p>
                     </div>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 overflow-x-auto pb-2 lg:pb-0 no-scrollbar w-full lg:w-auto">
                     {/* Task Filter */}
-                    <TaskFilter
-                        columns={filteredColumns}
-                        members={members}
-                        onFilterChange={setFilters}
-                    />
+                    <div className="flex-shrink-0">
+                        <TaskFilter
+                            columns={filteredColumns}
+                            members={members}
+                            onFilterChange={setFilters}
+                        />
+                    </div>
                     {/* View Switcher */}
-                    <div className="flex items-center bg-gray-100 rounded-lg p-1">
+                    <div className="flex items-center bg-gray-100 rounded-lg p-1 flex-shrink-0">
                         <button
                             onClick={() => setViewMode('kanban')}
                             className={`p-2 rounded ${viewMode === 'kanban' ? 'bg-white shadow text-indigo-600' : 'text-gray-500 hover:text-gray-700'}`}
@@ -369,6 +313,13 @@ export default function ProjectPage() {
                             title="List View"
                         >
                             <List size={18} />
+                        </button>
+                        <button
+                            onClick={() => setViewMode('calendar')}
+                            className={`p-2 rounded ${viewMode === 'calendar' ? 'bg-white shadow text-indigo-600' : 'text-gray-500 hover:text-gray-700'}`}
+                            title="Calendar View"
+                        >
+                            <CalendarIcon size={18} />
                         </button>
                     </div>
                     {/* Edit Project */}
@@ -427,7 +378,7 @@ export default function ProjectPage() {
 
             {/* Board View */}
             <div className="flex-1 overflow-hidden">
-                {viewMode === 'kanban' ? (
+                {viewMode === 'kanban' && (
                     <KanbanBoard
                         columns={filteredColumns}
                         onTaskMove={handleTaskMove}
@@ -439,11 +390,20 @@ export default function ProjectPage() {
                             setIsEditColumnModalOpen(true);
                         }}
                     />
-                ) : (
+                )}
+
+                {viewMode === 'list' && (
                     <ListView
                         columns={filteredColumns}
                         onTaskClick={handleTaskClick}
                         onAddTask={handleAddTask}
+                    />
+                )}
+
+                {viewMode === 'calendar' && (
+                    <CalendarView
+                        columns={filteredColumns}
+                        onTaskClick={handleTaskClick}
                     />
                 )}
             </div>
