@@ -143,7 +143,7 @@ function ActivityItem({ activity }) {
 
             {/* Content */}
             <div className="flex-1 min-w-0">
-                <div className="flex items-start justify-between gap-4">
+                <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-1 sm:gap-4">
                     <div className="text-sm text-gray-700">
                         {getDescription()}
                     </div>
