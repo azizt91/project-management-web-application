@@ -341,20 +341,74 @@ class TaskController extends Controller
     /**
      * Duplicate a task to the same or different column.
      */
+    // public function duplicate(\Illuminate\Http\Request $request, Task $task): JsonResponse
+    // {
+    //     $this->authorize('update', $task);
+
+    //     $targetColumnId = $request->input('column_id', $task->column_id);
+    //     $targetColumn = Column::findOrFail($targetColumnId);
+
+    //     // Verify access to target column
+    //     $this->authorize('manageColumns', $targetColumn->board);
+
+    //     $newTask = DB::transaction(function () use ($task, $targetColumn, $request) {
+    //         // Create duplicated task
+    //         $newTask = $targetColumn->tasks()->create([
+    //             'title' => $task->title . ' (Copy)',
+    //             'description' => $task->description,
+    //             'priority' => $task->priority,
+    //             'position' => $targetColumn->getNextTaskPosition(),
+    //             'due_date' => $task->due_date,
+    //             'assignee_id' => $request->input('keep_assignee', true) ? $task->assignee_id : null,
+    //             'created_by' => $request->user()->id,
+    //         ]);
+
+    //         // Copy subtasks
+    //         foreach ($task->subtasks as $subtask) {
+    //             $newTask->subtasks()->create([
+    //                 'title' => $subtask->title,
+    //                 'is_completed' => false,
+    //                 'position' => $subtask->position,
+    //             ]);
+    //         }
+
+    //         // Copy tags
+    //         $newTask->tags()->attach($task->tags->pluck('id'));
+
+    //         // Log activity
+    //         Activity::create([
+    //             'task_id' => $newTask->id,
+    //             'user_id' => $request->user()->id,
+    //             'type' => Activity::TYPE_CREATED,
+    //             'new_value' => $newTask->title,
+    //             'metadata' => ['duplicated_from' => $task->id],
+    //         ]);
+
+    //         return $newTask;
+    //     });
+
+    //     return response()->json([
+    //         'message' => 'Task duplicated successfully.',
+    //         'task' => new TaskResource($newTask->load(['assignee', 'tags', 'subtasks'])),
+    //     ], 201);
+    // }
+
     public function duplicate(\Illuminate\Http\Request $request, Task $task): JsonResponse
     {
         $this->authorize('update', $task);
 
-        $targetColumnId = $request->input('column_id', $task->column_id);
+        // FIX 1: Gunakan ?? agar jika frontend mengirim null, tetap memakai column_id asli
+        $targetColumnId = $request->input('column_id') ?? $task->column_id; 
         $targetColumn = Column::findOrFail($targetColumnId);
 
-        // Verify access to target column
         $this->authorize('manageColumns', $targetColumn->board);
 
         $newTask = DB::transaction(function () use ($task, $targetColumn, $request) {
-            // Create duplicated task
+            // FIX 2: Gunakan Str::limit untuk mencegah error SQL data too long
+            $newTitle = \Illuminate\Support\Str::limit($task->title, 248) . ' (Copy)';
+
             $newTask = $targetColumn->tasks()->create([
-                'title' => $task->title . ' (Copy)',
+                'title' => $newTitle,
                 'description' => $task->description,
                 'priority' => $task->priority,
                 'position' => $targetColumn->getNextTaskPosition(),
@@ -387,9 +441,15 @@ class TaskController extends Controller
             return $newTask;
         });
 
+        // FIX 3: Load 'creator' agar konsisten dengan method store/show
+        $newTask->load(['assignee', 'tags', 'subtasks', 'creator']);
+
+        // FIX 4: Tambahkan Broadcast agar UI tersinkronisasi otomatis
+        broadcast(new \App\Events\TaskCreated($newTask))->toOthers();
+
         return response()->json([
             'message' => 'Task duplicated successfully.',
-            'task' => new TaskResource($newTask->load(['assignee', 'tags', 'subtasks'])),
+            'task' => new TaskResource($newTask),
         ], 201);
     }
 }

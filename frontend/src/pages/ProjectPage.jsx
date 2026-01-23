@@ -62,11 +62,31 @@ export default function ProjectPage() {
 
     // WebSocket real-time sync
     useBoardChannel(board?.id, {
-        onTaskCreated: (task) => {
-            console.log('[WebSocket] Task created:', task);
+        // onTaskCreated: (task) => {
+        //     console.log('[WebSocket] Task created:', task);
+        //     setColumns((prev) =>
+        //         prev.map((col) =>
+        //             col.id === task.column_id
+        //                 ? { ...col, tasks: [...(col.tasks || []), task] }
+        //                 : col
+        //         )
+        //     );
+        //     toast.info(`New task: ${task.title}`, { autoClose: 2000 });
+        // },
+        // frontend/src/pages/ProjectPage.jsx - di dalam useBoardChannel
+
+        onTaskCreated: (payload) => {
+            console.log('[WebSocket] Task created payload:', payload);
+            
+            // Ambil object task dari payload (karena backend membungkusnya dalam 'task')
+            const task = payload.task?.data || payload.task; 
+            const columnId = payload.column_id || task.column_id;
+
+            if (!task) return;
+
             setColumns((prev) =>
                 prev.map((col) =>
-                    col.id === task.column_id
+                    col.id === columnId
                         ? { ...col, tasks: [...(col.tasks || []), task] }
                         : col
                 )
@@ -259,7 +279,23 @@ export default function ProjectPage() {
     };
 
     // Handle task updated
+    // const handleTaskUpdated = (updatedTask) => {
+    //     setColumns((prevColumns) => {
+    //         return prevColumns.map((col) => ({
+    //             ...col,
+    //             tasks: col.tasks.map((t) => (t.id === updatedTask.id ? updatedTask : t)),
+    //         }));
+    //     });
+    //     setSelectedTask(updatedTask);
+    // };
+
     const handleTaskUpdated = (updatedTask) => {
+        // FIX: Jika updatedTask null (dari aksi duplicate), refresh seluruh board
+        if (!updatedTask) {
+            fetchBoard();
+            return;
+        }
+
         setColumns((prevColumns) => {
             return prevColumns.map((col) => ({
                 ...col,

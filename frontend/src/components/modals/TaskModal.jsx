@@ -322,14 +322,40 @@ export default function TaskModal({ task, onClose, onUpdate, onDelete }) {
     // Duplicate task
     const [isDuplicating, setIsDuplicating] = useState(false);
 
+    // const handleDuplicate = async (targetColumnId = null) => {
+    //     setIsDuplicating(true);
+    //     try {
+    //         const response = await tasksApi.duplicateTask(task.id, targetColumnId);
+    //         toast.success('Task duplicated successfully');
+    //         onClose();
+    //         // Trigger board refresh by calling onUpdate with null 
+    //         onUpdate?.(null);
+    //     } catch (error) {
+    //         toast.error('Failed to duplicate task');
+    //     } finally {
+    //         setIsDuplicating(false);
+    //     }
+    // };
+
+    // frontend/src/components/modals/TaskModal.jsx
+
     const handleDuplicate = async (targetColumnId = null) => {
         setIsDuplicating(true);
         try {
             const response = await tasksApi.duplicateTask(task.id, targetColumnId);
             toast.success('Task duplicated successfully');
+
+            // Ambil task baru dari response jika ingin langsung update tanpa refresh total
+            const newTask = response.task?.data || response.task;
+
             onClose();
-            // Trigger board refresh by calling onUpdate with null 
+
+            // Opsi A: Refresh total (paling aman untuk posisi/sorting)
             onUpdate?.(null);
+
+            // Opsi B: Tambah manual (lebih cepat, tapi butuh logic handleTaskCreated)
+            // onCreate?.(newTask); 
+
         } catch (error) {
             toast.error('Failed to duplicate task');
         } finally {
