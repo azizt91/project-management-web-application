@@ -491,7 +491,16 @@ export default function SettingsPage() {
 
             {/* Tabs */}
             <div className="border-b border-gray-200 mb-6">
-                <div className="flex gap-4 overflow-x-auto pb-1 no-scrollbar">
+                <style>{`
+                    .no-scrollbar::-webkit-scrollbar {
+                        display: none;
+                    }
+                    .no-scrollbar {
+                        -ms-overflow-style: none;
+                        scrollbar-width: none;
+                    }
+                `}</style>
+                <div className="flex gap-4 overflow-x-auto -mb-px no-scrollbar">
                     {tabs.map((tab) => (
                         <Tab
                             key={tab.id}

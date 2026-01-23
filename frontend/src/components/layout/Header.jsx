@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, Link } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { useWorkspace } from '../../contexts/WorkspaceContext';
 import SearchModal from '../modals/SearchModal';
@@ -8,6 +8,9 @@ import {
     Search,
     Menu,
     Command,
+    LogOut,
+    User as UserIcon,
+    Settings as SettingsIcon,
 } from 'lucide-react';
 
 export default function Header({ onMenuClick }) {
@@ -76,18 +79,8 @@ export default function Header({ onMenuClick }) {
                         {/* Notifications */}
                         <NotificationDropdown />
 
-                        {/* User Avatar */}
-                        <div className="w-8 h-8 rounded-full bg-indigo-600 flex items-center justify-center text-white text-sm font-medium ml-1 sm:ml-2 flex-shrink-0 overflow-hidden">
-                            {user?.avatar_path ? (
-                                <img
-                                    src={`${import.meta.env.VITE_API_URL?.replace('/api', '') || 'http://localhost:8000'}/storage/${user.avatar_path}`}
-                                    alt={user?.name}
-                                    className="w-full h-full object-cover"
-                                />
-                            ) : (
-                                user?.initials || user?.name?.charAt(0) || 'U'
-                            )}
-                        </div>
+                        {/* User Avatar Dropdown */}
+                        <UserDropdown user={user} />
                     </div>
                 </div>
             </header>
@@ -98,5 +91,82 @@ export default function Header({ onMenuClick }) {
                 onClose={() => setShowSearch(false)}
             />
         </>
+    );
+}
+
+function UserDropdown({ user }) {
+    const [isOpen, setIsOpen] = useState(false);
+    const { logout } = useAuth();
+
+    useEffect(() => {
+        const handleClickOutside = (event) => {
+            if (isOpen && !event.target.closest('.user-dropdown-container')) {
+                setIsOpen(false);
+            }
+        };
+        document.addEventListener('mousedown', handleClickOutside);
+        return () => document.removeEventListener('mousedown', handleClickOutside);
+    }, [isOpen]);
+
+    const handleLogout = () => {
+        if (window.confirm('Are you sure you want to logout?')) {
+            logout();
+        }
+    };
+
+    return (
+        <div className="relative user-dropdown-container ml-1 sm:ml-2">
+            <button
+                onClick={() => setIsOpen(!isOpen)}
+                className="w-8 h-8 rounded-full bg-indigo-600 flex items-center justify-center text-white text-sm font-medium overflow-hidden hover:ring-2 hover:ring-offset-2 hover:ring-indigo-500 transition-all focus:outline-none"
+            >
+                {user?.avatar_path ? (
+                    <img
+                        src={`${import.meta.env.VITE_API_URL?.replace('/api', '') || 'http://localhost:8000'}/storage/${user.avatar_path}`}
+                        alt={user?.name}
+                        className="w-full h-full object-cover"
+                    />
+                ) : (
+                    user?.initials || user?.name?.charAt(0) || 'U'
+                )}
+            </button>
+
+            {isOpen && (
+                <div className="absolute right-0 mt-2 w-48 bg-white rounded-xl shadow-lg border border-gray-100 py-1 z-50 animate-in fade-in zoom-in-95 duration-100">
+                    <div className="px-4 py-3 border-b border-gray-50">
+                        <p className="text-sm font-medium text-gray-900 truncate">{user?.name}</p>
+                        <p className="text-xs text-gray-500 truncate">{user?.email}</p>
+                    </div>
+
+                    <div className="py-1">
+                        <UserMenuItem to="/settings" icon={<UserIcon size={14} />} label="Profile" onClick={() => setIsOpen(false)} />
+                        <UserMenuItem to="/settings" icon={<SettingsIcon size={14} />} label="Settings" onClick={() => setIsOpen(false)} />
+                    </div>
+
+                    <div className="border-t border-gray-50 py-1">
+                        <button
+                            onClick={handleLogout}
+                            className="w-full flex items-center gap-2 px-4 py-2 text-sm text-red-600 hover:bg-red-50 transition-colors text-left"
+                        >
+                            <LogOut size={14} />
+                            Logout
+                        </button>
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+}
+
+function UserMenuItem({ to, icon, label, onClick }) {
+    return (
+        <Link
+            to={to}
+            onClick={onClick}
+            className="flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"
+        >
+            {icon}
+            {label}
+        </Link>
     );
 }

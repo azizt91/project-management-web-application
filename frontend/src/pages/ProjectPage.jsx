@@ -58,7 +58,7 @@ export default function ProjectPage() {
     const [filters, setFilters] = useState({ priority: '', assignee: '', dueDate: '' });
     const [members, setMembers] = useState([]);
     const { currentWorkspace } = useWorkspace();
-    const [viewMode, setViewMode] = useState('kanban'); // kanban, list
+    const [viewMode, setViewMode] = useState('kanban'); // kanban, list, calendar
 
     // Export handlers
     const handleExportExcel = async () => {
@@ -221,16 +221,6 @@ export default function ProjectPage() {
     };
 
     // Handle task updated
-    // const handleTaskUpdated = (updatedTask) => {
-    //     setColumns((prevColumns) => {
-    //         return prevColumns.map((col) => ({
-    //             ...col,
-    //             tasks: col.tasks.map((t) => (t.id === updatedTask.id ? updatedTask : t)),
-    //         }));
-    //     });
-    //     setSelectedTask(updatedTask);
-    // };
-
     const handleTaskUpdated = (updatedTask) => {
         // FIX: Jika updatedTask null (dari aksi duplicate), refresh seluruh board
         if (!updatedTask) {
@@ -289,90 +279,100 @@ export default function ProjectPage() {
                         </p>
                     </div>
                 </div>
-                <div className="flex items-center gap-2 overflow-x-auto pb-2 lg:pb-0 no-scrollbar w-full lg:w-auto">
-                    {/* Task Filter */}
-                    <div className="flex-shrink-0">
-                        <TaskFilter
-                            columns={filteredColumns}
-                            members={members}
-                            onFilterChange={setFilters}
-                        />
+
+                {/* TOOLBAR SPLIT: Filters (Scrollable) vs Actions (Static/Overflow Visible) */}
+                <div className="flex flex-col sm:flex-row gap-2 w-full lg:w-auto">
+                    {/* Filters & View Switcher (Wrap on mobile) */}
+                    <div className="flex items-center gap-2 flex-wrap pr-2 lg:border-r lg:border-gray-200 lg:mr-2">
+                        {/* Task Filter */}
+                        <div className="flex-shrink-0">
+                            <TaskFilter
+                                columns={filteredColumns}
+                                members={members}
+                                onFilterChange={setFilters}
+                            />
+                        </div>
+                        {/* View Switcher */}
+                        <div className="flex items-center bg-gray-100 rounded-lg p-1 flex-shrink-0">
+                            <button
+                                onClick={() => setViewMode('kanban')}
+                                className={`p-2 rounded ${viewMode === 'kanban' ? 'bg-white shadow text-indigo-600' : 'text-gray-500 hover:text-gray-700'}`}
+                                title="Kanban View"
+                            >
+                                <LayoutGrid size={18} />
+                            </button>
+                            <button
+                                onClick={() => setViewMode('list')}
+                                className={`p-2 rounded ${viewMode === 'list' ? 'bg-white shadow text-indigo-600' : 'text-gray-500 hover:text-gray-700'}`}
+                                title="List View"
+                            >
+                                <List size={18} />
+                            </button>
+                            <button
+                                onClick={() => setViewMode('calendar')}
+                                className={`p-2 rounded ${viewMode === 'calendar' ? 'bg-white shadow text-indigo-600' : 'text-gray-500 hover:text-gray-700'}`}
+                                title="Calendar View"
+                            >
+                                <CalendarIcon size={18} />
+                            </button>
+                        </div>
                     </div>
-                    {/* View Switcher */}
-                    <div className="flex items-center bg-gray-100 rounded-lg p-1 flex-shrink-0">
-                        <button
-                            onClick={() => setViewMode('kanban')}
-                            className={`p-2 rounded ${viewMode === 'kanban' ? 'bg-white shadow text-indigo-600' : 'text-gray-500 hover:text-gray-700'}`}
-                            title="Kanban View"
-                        >
-                            <LayoutGrid size={18} />
-                        </button>
-                        <button
-                            onClick={() => setViewMode('list')}
-                            className={`p-2 rounded ${viewMode === 'list' ? 'bg-white shadow text-indigo-600' : 'text-gray-500 hover:text-gray-700'}`}
-                            title="List View"
-                        >
-                            <List size={18} />
-                        </button>
-                        <button
-                            onClick={() => setViewMode('calendar')}
-                            className={`p-2 rounded ${viewMode === 'calendar' ? 'bg-white shadow text-indigo-600' : 'text-gray-500 hover:text-gray-700'}`}
-                            title="Calendar View"
-                        >
-                            <CalendarIcon size={18} />
-                        </button>
-                    </div>
-                    {/* Edit Project */}
-                    <Link
-                        to={`/projects/${projectId}/edit`}
-                        className="btn btn-ghost"
-                    >
-                        <Pencil size={18} />
-                        Edit
-                    </Link>
-                    {/* Export Dropdown */}
-                    <div className="relative">
-                        <button
-                            onClick={() => setShowExportMenu(!showExportMenu)}
-                            disabled={isExporting}
+
+                    {/* Action Buttons (Static, Overflow Visible) */}
+                    <div className="flex items-center gap-2 w-full sm:w-auto justify-between sm:justify-start mt-2 sm:mt-0">
+                        {/* Edit Project */}
+                        <Link
+                            to={`/projects/${projectId}/edit`}
                             className="btn btn-ghost"
                         >
-                            <Download size={18} className={isExporting ? 'animate-pulse' : ''} />
-                            Export
-                            <ChevronDown size={14} />
+                            <Pencil size={18} />
+                            <span className="hidden xl:inline ml-2">Edit</span>
+                        </Link>
+                        {/* Export Dropdown */}
+                        <div className="relative">
+                            <button
+                                onClick={() => setShowExportMenu(!showExportMenu)}
+                                disabled={isExporting}
+                                className="btn btn-ghost"
+                            >
+                                <Download size={18} className={isExporting ? 'animate-pulse' : ''} />
+                                <span className="hidden xl:inline ml-2">Export</span>
+                                <ChevronDown size={14} className="ml-1" />
+                            </button>
+                            {showExportMenu && (
+                                <div className="absolute left-1/2 -translate-x-1/2 sm:left-auto sm:translate-x-0 sm:right-0 mt-2 w-48 bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-50">
+                                    <button
+                                        onClick={handleExportExcel}
+                                        className="flex items-center gap-3 w-full px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                                    >
+                                        <FileSpreadsheet size={16} className="text-green-600" />
+                                        Export to Excel
+                                    </button>
+                                    <button
+                                        onClick={handleExportPdf}
+                                        className="flex items-center gap-3 w-full px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                                    >
+                                        <FileText size={16} className="text-red-600" />
+                                        Export to PDF
+                                    </button>
+                                </div>
+                            )}
+                        </div>
+                        {/* Share & Settings */}
+                        <button
+                            onClick={() => setIsShareModalOpen(true)}
+                            className="btn btn-ghost"
+                        >
+                            <Users size={18} />
+                            <span className="hidden xl:inline ml-2">Share</span>
                         </button>
-                        {showExportMenu && (
-                            <div className="absolute right-0 mt-2 w-48 bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-50">
-                                <button
-                                    onClick={handleExportExcel}
-                                    className="flex items-center gap-3 w-full px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
-                                >
-                                    <FileSpreadsheet size={16} className="text-green-600" />
-                                    Export to Excel
-                                </button>
-                                <button
-                                    onClick={handleExportPdf}
-                                    className="flex items-center gap-3 w-full px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
-                                >
-                                    <FileText size={16} className="text-red-600" />
-                                    Export to PDF
-                                </button>
-                            </div>
-                        )}
+                        <button
+                            onClick={() => setIsBoardSettingsOpen(true)}
+                            className="btn btn-ghost"
+                        >
+                            <Settings size={18} />
+                        </button>
                     </div>
-                    <button
-                        onClick={() => setIsShareModalOpen(true)}
-                        className="btn btn-ghost"
-                    >
-                        <Users size={18} />
-                        Share
-                    </button>
-                    <button
-                        onClick={() => setIsBoardSettingsOpen(true)}
-                        className="btn btn-ghost"
-                    >
-                        <Settings size={18} />
-                    </button>
                 </div>
             </div>
 
